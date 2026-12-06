@@ -189,8 +189,8 @@ importers:
         specifier: ^5.3.0
         version: 5.3.0
       '@lucide/astro':
-        specifier: ^1.86.0
-        version: 1.86.0(astro@7.4.14(jiti@2.7.0)(yaml@2.9.1))
+        specifier: ^1.87.0
+        version: 1.88.0(astro@7.4.14(jiti@2.7.0)(yaml@2.9.1))
       '@tailwindcss/vite':
         specifier: ^4.3.5
         version: 4.3.5(vite@8.4.1(jiti@2.7.0)(yaml@2.9.1))
@@ -661,8 +661,8 @@ packages:
     peerDependencies:
       vite: ^2.9.0 || ^3.0.0-0 || ^4.0.0 || ^5.0.0 || ^6.0.0 || ^7.0.0 || ^8.0.0
 
-  '@lucide/astro@1.86.0':
-    resolution: {integrity: sha512-Stxy6pv9RdUfCWOJ7pzFYkyCPqOL17iq+aip6ZltwWNgWv//GyfEsHcISY6EO0Y+28YPJbI14KWzcrLSpB6NAg==}
+  '@lucide/astro@1.88.0':
+    resolution: {integrity: sha512-Ozvoq+rElRjFMKcELlRnIdvYCPk3/Qdggt/SKH8uFk1tzMMMcZEO9mnEq/gCFixHvb/zISwuxdPXzSoSqP2doQ==}
     peerDependencies:
       astro: ^4 || ^5 || ^6 || ^7
 
@@ -2459,7 +2459,7 @@ snapshots:
       unconfig: 7.3.3
       vite: 8.4.1(jiti@2.7.0)(yaml@2.9.1)
 
-  '@lucide/astro@1.86.0(astro@7.4.14(jiti@2.7.0)(yaml@2.9.1))':
+  '@lucide/astro@1.88.0(astro@7.4.14(jiti@2.7.0)(yaml@2.9.1))':
     dependencies:
       astro: 7.4.14(jiti@2.7.0)(yaml@2.9.1)
 
