@@ -121,7 +121,7 @@ serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 uuid = { version = "1.29.3", features = ["v4"] }
 thiserror = "2.0.21"
-which = "8.0.6"
+which = "8.0.7"
 comrak = "0.59.0"
 imara-diff = "0.2.0"
 # Default features route the transport through native-tls; reqwest is unified to one
