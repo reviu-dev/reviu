@@ -8632,9 +8632,9 @@ dependencies = [
 
 [[package]]
 name = "sysinfo"
-version = "0.39.6"
+version = "0.40.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d2071df9448915b71c4fe6d25deaf1c22f12bd234f01540b77312bb8e41361e6"
+checksum = "0ebe31c61260d7bc4bfc204a2d096c428a4c9ef59ca48bfa693d17fec4f129ad"
 dependencies = [
  "libc",
  "memchr",
@@ -8797,7 +8797,7 @@ dependencies = [
  "libc",
  "parking_lot 0.13.0",
  "regex",
- "sysinfo 0.39.6",
+ "sysinfo 0.40.5",
 ]
 
 [[package]]
@@ -11183,7 +11183,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.2",
  "syntax",
- "sysinfo 0.39.6",
+ "sysinfo 0.40.5",
  "terminal",
  "time",
  "tray-icon",
