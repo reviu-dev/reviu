@@ -108,7 +108,11 @@ pub fn refresh_me(cx: &mut App) {
     cx.update(|cx| {
       let state = match result {
         Ok(Some(user)) => AuthState::Authenticated(Box::new(user)),
-        Ok(None) | Err(_) => AuthState::Unauthenticated,
+        Ok(None) => AuthState::Unauthenticated,
+        Err(error) => {
+          log::error!("Failed to load the signed-in user: {error:#}");
+          AuthState::Unauthenticated
+        }
       };
       set_auth_state(state, cx);
     });

@@ -101,35 +101,37 @@ pub enum CustomerStateSubscriptionStatus {
   Trialing,
 }
 
+/// The snake_case aliases match Polar's raw object, which backends since the
+/// Polar SDK 1.0 upgrade (until the fix) sent as-is.
 #[derive(Clone, Debug, Deserialize)]
 pub struct CustomerStateSubscription {
   pub id: String,
-  #[serde(rename = "createdAt")]
+  #[serde(rename = "createdAt", alias = "created_at")]
   pub created_at: String,
-  #[serde(rename = "modifiedAt")]
+  #[serde(rename = "modifiedAt", alias = "modified_at")]
   pub modified_at: Option<String>,
   pub status: CustomerStateSubscriptionStatus,
   pub amount: i64,
   pub currency: String,
-  #[serde(rename = "recurringInterval")]
+  #[serde(rename = "recurringInterval", alias = "recurring_interval")]
   pub recurring_interval: String,
-  #[serde(rename = "currentPeriodStart")]
+  #[serde(rename = "currentPeriodStart", alias = "current_period_start")]
   pub current_period_start: String,
-  #[serde(rename = "currentPeriodEnd")]
+  #[serde(rename = "currentPeriodEnd", alias = "current_period_end")]
   pub current_period_end: Option<String>,
-  #[serde(rename = "trialStart")]
+  #[serde(rename = "trialStart", alias = "trial_start")]
   pub trial_start: Option<String>,
-  #[serde(rename = "trialEnd")]
+  #[serde(rename = "trialEnd", alias = "trial_end")]
   pub trial_end: Option<String>,
-  #[serde(rename = "cancelAtPeriodEnd")]
+  #[serde(rename = "cancelAtPeriodEnd", alias = "cancel_at_period_end")]
   pub cancel_at_period_end: bool,
-  #[serde(rename = "canceledAt")]
+  #[serde(rename = "canceledAt", alias = "canceled_at")]
   pub canceled_at: Option<String>,
-  #[serde(rename = "startedAt")]
+  #[serde(rename = "startedAt", alias = "started_at")]
   pub started_at: Option<String>,
-  #[serde(rename = "endsAt")]
+  #[serde(rename = "endsAt", alias = "ends_at")]
   pub ends_at: Option<String>,
-  #[serde(rename = "productId")]
+  #[serde(rename = "productId", alias = "product_id")]
   pub product_id: String,
 }
 
@@ -137,8 +139,32 @@ pub struct CustomerStateSubscription {
 pub struct UserSubscription {
   #[serde(default, rename = "portalUrl")]
   pub portal_url: Option<String>,
-  #[serde(default, rename = "activeSubscription")]
+  #[serde(
+    default,
+    rename = "activeSubscription",
+    deserialize_with = "deserialize_active_subscription"
+  )]
   pub active_subscription: Option<CustomerStateSubscription>,
+}
+
+/// A subscription the client cannot read must not fail the whole profile:
+/// that would show a signed-in subscriber as signed out.
+fn deserialize_active_subscription<'de, D>(
+  deserializer: D,
+) -> Result<Option<CustomerStateSubscription>, D::Error>
+where
+  D: serde::Deserializer<'de>,
+{
+  let Some(value) = Option::<serde_json::Value>::deserialize(deserializer)? else {
+    return Ok(None);
+  };
+  match serde_json::from_value(value) {
+    Ok(subscription) => Ok(Some(subscription)),
+    Err(error) => {
+      log::error!("Ignoring unreadable active subscription in /users/me: {error}");
+      Ok(None)
+    }
+  }
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -3874,6 +3900,101 @@ mod tests {
       Some("prod_123")
     );
     assert!(matches!(user.role, UserRole::User));
+    assert!(user.has_pro_access());
+
+    handle.join().expect("join server thread");
+  }
+
+  #[test]
+  fn fetch_me_parses_snake_case_subscription_from_polar() {
+    let body = r#"{
+      "id": "user_123",
+      "name": "Joris",
+      "email": "joris@example.com",
+      "emailVerified": true,
+      "image": null,
+      "githubLogin": "joris-gallot",
+      "role": "pro",
+      "subscription": {
+        "portalUrl": "https://polar.sh/portal/session_123",
+        "activeSubscription": {
+          "id": "sub_123",
+          "created_at": "2026-12-14T01:00:00Z",
+          "modified_at": null,
+          "custom_field_data": {},
+          "metadata": {},
+          "status": "trialing",
+          "amount": 900,
+          "currency": "usd",
+          "recurring_interval": "month",
+          "current_period_start": "2026-12-14T01:00:00Z",
+          "current_period_end": "2027-01-14T01:00:00Z",
+          "trial_start": "2026-12-14T01:00:00Z",
+          "trial_end": "2026-12-28T01:00:00Z",
+          "cancel_at_period_end": false,
+          "canceled_at": null,
+          "started_at": "2026-12-14T01:00:00Z",
+          "ends_at": null,
+          "product_id": "prod_123",
+          "discount_id": null,
+          "seats": null,
+          "units": null,
+          "price_id": "price_123",
+          "meters": []
+        }
+      }
+    }"#;
+    let (base_url, handle) = start_single_response_server("200 OK", body);
+    let api = make_test_api_client(base_url);
+
+    let user = api
+      .fetch_me()
+      .expect("fetch me")
+      .expect("authenticated user");
+
+    let subscription = user
+      .subscription
+      .active_subscription
+      .as_ref()
+      .expect("active subscription");
+    assert_eq!(subscription.product_id, "prod_123");
+    assert_eq!(subscription.recurring_interval, "month");
+    assert_eq!(
+      subscription.trial_end.as_deref(),
+      Some("2026-12-28T01:00:00Z")
+    );
+    assert_eq!(
+      subscription.status,
+      CustomerStateSubscriptionStatus::Trialing
+    );
+
+    handle.join().expect("join server thread");
+  }
+
+  #[test]
+  fn fetch_me_keeps_the_user_when_the_subscription_is_unreadable() {
+    let body = r#"{
+      "id": "user_123",
+      "name": "Joris",
+      "email": "joris@example.com",
+      "emailVerified": true,
+      "image": null,
+      "githubLogin": "joris-gallot",
+      "role": "pro",
+      "subscription": {
+        "portalUrl": null,
+        "activeSubscription": { "id": "sub_123", "status": "past_due" }
+      }
+    }"#;
+    let (base_url, handle) = start_single_response_server("200 OK", body);
+    let api = make_test_api_client(base_url);
+
+    let user = api
+      .fetch_me()
+      .expect("an unreadable subscription must not fail the profile")
+      .expect("authenticated user");
+
+    assert!(user.subscription.active_subscription.is_none());
     assert!(user.has_pro_access());
 
     handle.join().expect("join server thread");
