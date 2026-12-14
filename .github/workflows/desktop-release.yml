@@ -13,6 +13,8 @@ permissions:
 env:
   SENTRY_ORG: joris-gallot
   SENTRY_PROJECT: reviu-desktop
+  # get-cli installs the v4 `sentry` binary by default; its Windows checksum check is broken and the steps call `sentry-cli`.
+  SENTRY_CLI_VERSION: 3.8.4
 
 jobs:
   prepare-release:
