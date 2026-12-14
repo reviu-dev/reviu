@@ -2,6 +2,12 @@
 
 All notable changes to Reviu are documented here.
 
+## 1.7.2
+
+### Pro Sign-In Fix
+
+Reviu Pro subscribers no longer stay signed out after signing in with GitHub. If your subscription details ever come back in an unexpected shape, Reviu now keeps you signed in instead of silently signing you out.
+
 ## 1.7.1
 
 ### Agent Attention Auto-Dismiss
