@@ -195,7 +195,7 @@ importers:
         specifier: ^4.3.5
         version: 4.3.5(vite@8.4.2(jiti@2.7.0)(yaml@2.9.1))
       astro:
-        specifier: ^7.5.0
+        specifier: ^7.5.1
         version: 7.5.1(jiti@2.7.0)(yaml@2.9.1)
       marked:
         specifier: ^18.4.1
