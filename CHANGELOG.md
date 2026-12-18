@@ -2,6 +2,12 @@
 
 All notable changes to Reviu are documented here.
 
+## 1.7.3
+
+### Up-to-Date Agent List Offline
+
+The agent list Reviu ships with, used on a first launch or when the registry can't be reached, now matches the current ACP registry: newer agents such as Kiro, GitLab Duo and Kimi Code appear, versions are current, and the withdrawn Agoragentic listing is gone.
+
 ## 1.7.2
 
 ### Pro Sign-In Fix
