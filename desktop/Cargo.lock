@@ -308,7 +308,7 @@ dependencies = [
 
 [[package]]
 name = "agent_acp"
-version = "1.7.2"
+version = "1.7.3"
 dependencies = [
  "agent-client-protocol",
  "agent_acp",
@@ -331,7 +331,7 @@ dependencies = [
 
 [[package]]
 name = "agent_chat_panel"
-version = "1.7.2"
+version = "1.7.3"
 dependencies = [
  "agent-client-protocol",
  "agent_acp",
@@ -360,7 +360,7 @@ dependencies = [
 
 [[package]]
 name = "agent_registry"
-version = "1.7.2"
+version = "1.7.3"
 dependencies = [
  "anyhow",
  "dirs 7.0.0",
@@ -477,7 +477,7 @@ dependencies = [
 
 [[package]]
 name = "ansi_text"
-version = "1.7.2"
+version = "1.7.3"
 
 [[package]]
 name = "anstream"
@@ -537,7 +537,7 @@ checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
 
 [[package]]
 name = "app_log"
-version = "1.7.2"
+version = "1.7.3"
 dependencies = [
  "log",
 ]
@@ -1148,7 +1148,7 @@ dependencies = [
 
 [[package]]
 name = "buffer"
-version = "1.7.2"
+version = "1.7.3"
 dependencies = [
  "ropey 1.6.1",
 ]
@@ -2105,7 +2105,7 @@ dependencies = [
 
 [[package]]
 name = "diff_core"
-version = "1.7.2"
+version = "1.7.3"
 dependencies = [
  "imara-diff",
  "unicode-segmentation",
@@ -2247,7 +2247,7 @@ checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
 
 [[package]]
 name = "editor"
-version = "1.7.2"
+version = "1.7.3"
 dependencies = [
  "app_log",
  "blake3",
@@ -3085,7 +3085,7 @@ dependencies = [
 
 [[package]]
 name = "git"
-version = "1.7.2"
+version = "1.7.3"
 dependencies = [
  "anyhow",
  "blake3",
@@ -7216,7 +7216,7 @@ dependencies = [
 
 [[package]]
 name = "reviu"
-version = "1.7.2"
+version = "1.7.3"
 dependencies = [
  "agent_registry",
  "anyhow",
@@ -7240,7 +7240,7 @@ dependencies = [
 
 [[package]]
 name = "reviu_driver"
-version = "1.7.2"
+version = "1.7.3"
 dependencies = [
  "agent_chat_panel",
  "agent_registry",
@@ -7737,7 +7737,7 @@ dependencies = [
 
 [[package]]
 name = "selectable_text"
-version = "1.7.2"
+version = "1.7.3"
 dependencies = [
  "gpui",
  "gpui-component",
@@ -8559,7 +8559,7 @@ dependencies = [
 
 [[package]]
 name = "syntax"
-version = "1.7.2"
+version = "1.7.3"
 dependencies = [
  "cc",
  "gpui",
@@ -8793,7 +8793,7 @@ dependencies = [
 
 [[package]]
 name = "terminal"
-version = "1.7.2"
+version = "1.7.3"
 dependencies = [
  "alacritty_terminal",
  "anyhow",
@@ -8810,7 +8810,7 @@ dependencies = [
 
 [[package]]
 name = "terminal_core"
-version = "1.7.2"
+version = "1.7.3"
 dependencies = [
  "alacritty_terminal",
  "anyhow",
@@ -9716,7 +9716,7 @@ dependencies = [
 
 [[package]]
 name = "ui"
-version = "1.7.2"
+version = "1.7.3"
 dependencies = [
  "anyhow",
  "core-foundation 0.10.1",
@@ -11169,7 +11169,7 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 
 [[package]]
 name = "workspace"
-version = "1.7.2"
+version = "1.7.3"
 dependencies = [
  "agent_acp",
  "agent_chat_panel",
