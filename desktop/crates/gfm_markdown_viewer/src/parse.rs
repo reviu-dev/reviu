@@ -345,7 +345,7 @@ pub(crate) fn blocks_from_node<'a>(node: &'a AstNode<'a>) -> Vec<Block> {
     NodeValue::BlockQuote => vec![Block::BlockQuote(
       node.children().flat_map(blocks_from_node).collect(),
     )],
-    NodeValue::ThematicBreak => vec![Block::ThematicBreak],
+    NodeValue::ThematicBreak(_) => vec![Block::ThematicBreak],
     NodeValue::Table(_) => vec![Block::Table(table_from_node(node))],
     NodeValue::Item(_) => node.children().flat_map(blocks_from_node).collect(),
     NodeValue::HtmlBlock(html) => {
@@ -389,8 +389,8 @@ pub(crate) fn table_from_node<'a>(node: &'a AstNode<'a>) -> Table {
   let mut rows: Vec<Vec<Vec<Inline>>> = Vec::new();
 
   for row_node in node.children() {
-    let is_header = match row_node.data.borrow().value {
-      NodeValue::TableRow(is_header) => is_header,
+    let is_header = match &row_node.data.borrow().value {
+      NodeValue::TableRow(row) => row.header,
       _ => continue,
     };
     let mut row_cells: Vec<Vec<Inline>> = Vec::new();
@@ -418,9 +418,9 @@ pub(crate) fn inlines_from_nodes<'a>(nodes: impl Iterator<Item = &'a AstNode<'a>
       NodeValue::Code(code) => inlines.push(Inline::Code(code.literal.clone())),
       NodeValue::LineBreak => inlines.push(Inline::HardBreak),
       NodeValue::SoftBreak => inlines.push(Inline::SoftBreak),
-      NodeValue::Strong => inlines.push(Inline::Strong(inlines_from_nodes(node.children()))),
-      NodeValue::Emph => inlines.push(Inline::Emphasis(inlines_from_nodes(node.children()))),
-      NodeValue::Strikethrough => {
+      NodeValue::Strong(_) => inlines.push(Inline::Strong(inlines_from_nodes(node.children()))),
+      NodeValue::Emph(_) => inlines.push(Inline::Emphasis(inlines_from_nodes(node.children()))),
+      NodeValue::Strikethrough(_) => {
         inlines.push(Inline::Strikethrough(inlines_from_nodes(node.children())))
       }
       NodeValue::Link(link) => inlines.push(Inline::Link {
