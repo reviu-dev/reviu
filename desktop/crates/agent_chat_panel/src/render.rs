@@ -298,23 +298,6 @@ fn starts_with_ordered_list_marker(source: &str) -> bool {
   digit_count > 0 && source[digit_count..].starts_with(". ")
 }
 
-#[cfg(test)]
-mod agent_message_render_tests {
-  use super::*;
-
-  #[test]
-  fn plain_agent_messages_skip_markdown_rendering() {
-    assert!(!agent_message_needs_markdown(
-      "short answer\nwith another line"
-    ));
-    assert!(agent_message_needs_markdown("- item"));
-    assert!(agent_message_needs_markdown("12. item"));
-    assert!(agent_message_needs_markdown("use `code` here"));
-    assert!(agent_message_needs_markdown("this is *important*"));
-    assert!(agent_message_needs_markdown("[link](https://example.com)"));
-  }
-}
-
 fn markdown_text_view(
   id: impl Into<gpui::ElementId>,
   source: impl Into<SharedString>,
@@ -4898,5 +4881,22 @@ impl AgentChatPanel {
           .child(SharedString::from(summary)),
       )
       .into_any_element()
+  }
+}
+
+#[cfg(test)]
+mod agent_message_render_tests {
+  use super::*;
+
+  #[test]
+  fn plain_agent_messages_skip_markdown_rendering() {
+    assert!(!agent_message_needs_markdown(
+      "short answer\nwith another line"
+    ));
+    assert!(agent_message_needs_markdown("- item"));
+    assert!(agent_message_needs_markdown("12. item"));
+    assert!(agent_message_needs_markdown("use `code` here"));
+    assert!(agent_message_needs_markdown("this is *important*"));
+    assert!(agent_message_needs_markdown("[link](https://example.com)"));
   }
 }
