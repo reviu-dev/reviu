@@ -2642,7 +2642,7 @@ impl AgentChatPanel {
             div()
               .text_sm()
               .text_color(theme.muted_foreground)
-              .child(format!("Connecting to {}...", self.backend.label)),
+              .child(self.connecting_label()),
           )
           .opacity(pulse_opacity(0.4, 1.0))
           .into_any_element(),
@@ -3530,7 +3530,7 @@ impl AgentChatPanel {
     let label_color = theme.muted_foreground;
     let brand_icon = crate::backend_icon(&self.backend_kind);
     let verb: SharedString = if connecting {
-      format!("Connecting to {}...", self.backend.label).into()
+      self.connecting_label().into()
     } else {
       let seed = working_word_seed(&self.current_conv.id);
       format!("{}...", working_word(seed, elapsed)).into()

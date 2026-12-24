@@ -50,7 +50,10 @@ use agent_client_protocol::schema::v1::{
   SessionConfigOptionValue, SessionConfigSelectOptions, SessionConfigValueId, SessionMode,
   SessionModeId,
 };
-use agent_registry::{AgentId, Registry, RegistryAgent};
+use agent_registry::{
+  AgentId, BinaryInstall, InstallLease, InstalledAgent, Registry, RegistryAgent,
+};
+use app_log::ResultExt as _;
 use diff_core::NO_NEWLINE_MARKER_TEXT;
 use futures::future::BoxFuture;
 use gpui::Anchor;
@@ -717,6 +720,52 @@ pub fn backend_config_for(agent: &RegistryAgent) -> BackendConfig {
     .install_hint(agent.install_hint())
 }
 
+/// The download a binary agent needs before it can start: `None` for agents
+/// run through a package runner, and when tests point panels at a stub agent.
+fn binary_install_for(id: &AgentId) -> Option<BinaryInstall> {
+  #[cfg(any(test, feature = "test-support"))]
+  if BACKEND_COMMAND_OVERRIDE
+    .lock()
+    .expect("lock backend command override")
+    .is_some()
+  {
+    return None;
+  }
+  agent_registry::global()
+    .get(id)
+    .and_then(BinaryInstall::for_agent)
+}
+
+fn with_installed_agent(mut config: BackendConfig, installed: &InstalledAgent) -> BackendConfig {
+  config.command = installed.program.to_string_lossy().into_owned();
+  config.args = installed.args.clone();
+  config.env = installed.env.clone();
+  config
+}
+
+/// The cached install when there is one; otherwise flag the panel as
+/// installing and download it.
+async fn ensure_installed(
+  install: BinaryInstall,
+  this: &gpui::WeakEntity<AgentChatPanel>,
+  cx: &mut gpui::AsyncApp,
+) -> anyhow::Result<InstalledAgent> {
+  let lookup = install.clone();
+  if let Some(installed) = cx
+    .background_spawn(async move { lookup.find_installed() })
+    .await?
+  {
+    return Ok(installed);
+  }
+  let version = SharedString::from(install.version.clone());
+  let _ = this.update(cx, |panel, cx| {
+    panel.installing = Some(version);
+    cx.notify();
+  });
+  cx.background_spawn(async move { install.install_blocking() })
+    .await
+}
+
 fn resolve_backend_config(id: &AgentId) -> BackendConfig {
   let registry = agent_registry::global();
   let config = registry.get(id).map(backend_config_for).unwrap_or_else(|| {
@@ -1017,6 +1066,10 @@ pub struct AgentChatPanel {
   /// Baseline for the composer trigger's muted state.
   config_defaults: HashMap<SessionConfigId, SessionConfigValueId>,
   _connect_task: Option<Task<()>>,
+  /// The agent version being downloaded before it can connect.
+  installing: Option<SharedString>,
+  /// Keeps a running binary agent's install from being cleaned up under it.
+  _install_lease: Option<InstallLease>,
   events_rx: Option<async_channel::Receiver<AgentEvent>>,
   _events_task: Option<Task<()>>,
   _permission_task: Option<Task<()>>,
@@ -1125,6 +1178,8 @@ impl AgentChatPanel {
       config_options: Vec::new(),
       config_defaults: HashMap::new(),
       _connect_task: None,
+      installing: None,
+      _install_lease: None,
       events_rx: None,
       _events_task: None,
       _permission_task: None,
@@ -1765,6 +1820,8 @@ impl AgentChatPanel {
       config_options: Vec::new(),
       config_defaults: HashMap::new(),
       _connect_task: None,
+      installing: None,
+      _install_lease: None,
       events_rx: None,
       _events_task: None,
       _permission_task: None,
@@ -1830,6 +1887,7 @@ impl AgentChatPanel {
       }));
       self.end_turn();
       self.session = None;
+      self._install_lease = None;
       self.sync_list_count();
       cx.notify();
     }
@@ -3429,6 +3487,8 @@ impl AgentChatPanel {
   fn respawn_session_with(&mut self, load_session_id: Option<String>, cx: &mut Context<Self>) {
     self.session = None;
     self._connect_task = None;
+    self.installing = None;
+    self._install_lease = None;
     self.events_rx = None;
     self._events_task = None;
     self._permission_task = None;
@@ -3451,10 +3511,12 @@ impl AgentChatPanel {
     self.config_options.clear();
     self.config_defaults.clear();
     self.status = Status::Connecting;
-    if let BackendAvailability::MissingBinary {
-      command,
-      install_hint,
-    } = self.backend.check_availability()
+    let install = binary_install_for(&self.backend_kind);
+    if install.is_none()
+      && let BackendAvailability::MissingBinary {
+        command,
+        install_hint,
+      } = self.backend.check_availability()
     {
       self.status = Status::MissingBinary {
         command,
@@ -3471,6 +3533,27 @@ impl AgentChatPanel {
       executor.spawn(fut).detach();
     };
     let task = cx.spawn(async move |this, cx| {
+      let mut installed_agent = None;
+      let backend = match install {
+        None => backend,
+        Some(install) => match ensure_installed(install, &this, cx).await {
+          Ok(installed) => {
+            let backend = with_installed_agent(backend, &installed);
+            installed_agent = Some(installed);
+            backend
+          }
+          Err(error) => {
+            let message = format!("Could not install {}: {error:#}", backend.label);
+            let _ = this.update(cx, |panel, cx| {
+              panel.installing = None;
+              panel.status = Status::Error(message);
+              panel.sync_list_count();
+              cx.notify();
+            });
+            return;
+          }
+        },
+      };
       let result = match load_session_id {
         Some(id) => AgentSession::spawn_with_load(backend, cwd, id, spawner).await,
         None => AgentSession::spawn(backend, cwd, spawner).await,
@@ -3486,6 +3569,10 @@ impl AgentChatPanel {
           let _ = this.update(cx, |panel, cx| {
             panel.session = Some(session.clone());
             panel.status = Status::Ready;
+            panel.installing = None;
+            panel._install_lease = installed_agent
+              .as_ref()
+              .map(|installed| installed.lease.clone());
             panel.supports_images = info.supports_images;
             panel.supports_steering = info.supports_steering;
             panel.agent_version = info.version;
@@ -3517,10 +3604,17 @@ impl AgentChatPanel {
             panel.sync_list_count();
             cx.notify();
           });
+          if let Some(installed) = installed_agent {
+            cx.background_spawn(async move {
+              agent_registry::remove_stale_installs(&installed).log_err();
+            })
+            .detach();
+          }
         }
         Err(e) => {
           let msg = format!("{e}");
           let _ = this.update(cx, |panel, cx| {
+            panel.installing = None;
             panel.status = Status::Error(msg);
             panel.sync_list_count();
             cx.notify();
@@ -3530,6 +3624,14 @@ impl AgentChatPanel {
     });
     self._connect_task = Some(task);
     self.start_tick_task(cx);
+  }
+
+  /// What the panel says while the agent is not ready yet.
+  fn connecting_label(&self) -> String {
+    match &self.installing {
+      Some(version) => format!("Installing {} {version}...", self.backend.label),
+      None => format!("Connecting to {}...", self.backend.label),
+    }
   }
 
   pub fn can_switch_backend(&self) -> bool {

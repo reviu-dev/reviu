@@ -407,7 +407,8 @@ impl TerminalAuthCommand {
     for (k, v) in &self.env {
       parts.push(format!("{}={}", k, shell_words::quote(v)));
     }
-    parts.push(self.command.as_deref().unwrap_or(executable).to_string());
+    // Installed agents live under `Application Support`: the space must survive.
+    parts.push(shell_words::quote(self.command.as_deref().unwrap_or(executable)).to_string());
     if self.command.is_none() {
       for arg in base_args {
         parts.push(shell_words::quote(arg).to_string());
@@ -1778,6 +1779,22 @@ mod tests {
     assert_eq!(
       auth.to_shell_string(&config.command, &config.args),
       "PI_TOKEN='a b' npx -y pi-acp@0.0.33 --terminal-login"
+    );
+  }
+
+  #[test]
+  fn terminal_auth_quotes_an_installed_agent_path() {
+    let auth = TerminalAuthCommand {
+      command: None,
+      args: vec!["auth".into()],
+      env: Vec::new(),
+    };
+    assert_eq!(
+      auth.to_shell_string(
+        "/Users/me/Library/Application Support/reviu/agents/opencode/v_2/opencode",
+        &["acp".into()]
+      ),
+      "'/Users/me/Library/Application Support/reviu/agents/opencode/v_2/opencode' acp auth"
     );
   }
 
