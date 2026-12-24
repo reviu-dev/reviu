@@ -147,34 +147,6 @@ pub fn state_dir_for_project(state_dir: &std::path::Path, project: &std::path::P
   state_dir.join(&hex.as_str()[..16])
 }
 
-#[cfg(test)]
-mod tests {
-  use super::*;
-
-  #[test]
-  fn truncate_title_keeps_first_line_only() {
-    assert_eq!(truncate_title("hi\nthere"), "hi");
-  }
-
-  #[test]
-  fn truncate_title_caps_at_80_chars() {
-    let long = "a".repeat(100);
-    let out = truncate_title(&long);
-    assert!(out.ends_with("..."));
-    assert_eq!(out.chars().count(), 83);
-  }
-
-  #[test]
-  fn new_conversation_meta_initializes_updated_at() {
-    let m = new_conversation_meta();
-    assert_eq!(m.started_at_secs, m.updated_at_secs);
-    assert_eq!(m.message_count, 0);
-    assert!(m.title.is_empty());
-    assert_eq!(m.agent_id, default_agent_id());
-    assert!(m.session_id.is_none());
-  }
-}
-
 pub(crate) type LoadedConversation = (
   ConversationMeta,
   Vec<ChatItem>,
@@ -352,4 +324,32 @@ pub(crate) fn list_conversations_in(dir: &std::path::Path) -> Vec<ConversationMe
     .collect();
   metas.sort_by_key(|m| std::cmp::Reverse(m.updated_at_secs));
   metas
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn truncate_title_keeps_first_line_only() {
+    assert_eq!(truncate_title("hi\nthere"), "hi");
+  }
+
+  #[test]
+  fn truncate_title_caps_at_80_chars() {
+    let long = "a".repeat(100);
+    let out = truncate_title(&long);
+    assert!(out.ends_with("..."));
+    assert_eq!(out.chars().count(), 83);
+  }
+
+  #[test]
+  fn new_conversation_meta_initializes_updated_at() {
+    let m = new_conversation_meta();
+    assert_eq!(m.started_at_secs, m.updated_at_secs);
+    assert_eq!(m.message_count, 0);
+    assert!(m.title.is_empty());
+    assert_eq!(m.agent_id, default_agent_id());
+    assert!(m.session_id.is_none());
+  }
 }
