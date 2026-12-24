@@ -5,13 +5,16 @@ use std::sync::{Arc, OnceLock, RwLock};
 use std::time::Duration;
 
 mod icons;
+mod install;
 mod model;
 pub use icons::{
   ICON_ASSET_PREFIX, cached_icon_ids, download_icons_blocking, has_cached_icon, icon_asset_path,
   icon_cache_dir,
 };
+pub use install::{BinaryInstall, InstallLease, InstalledAgent, remove_stale_installs};
 pub use model::{
-  AgentId, BinaryTarget, Distribution, RegistryAgent, Runner, is_safe_id, parse_registry,
+  AgentId, AssetKind, BinaryTarget, Distribution, RegistryAgent, Runner, current_platform_keys,
+  is_safe_id, parse_registry,
 };
 
 pub const REGISTRY_URL: &str =
@@ -290,7 +293,10 @@ mod tests {
       let agent = registry
         .get(&AgentId::new(id))
         .unwrap_or_else(|| panic!("{id} is in the snapshot"));
-      assert!(agent.is_runnable(), "{id} launches through a command");
+      assert!(
+        agent.is_runnable(),
+        "{id} launches through a package runner"
+      );
     }
   }
 
@@ -350,18 +356,112 @@ mod tests {
   }
 
   #[test]
-  fn binary_only_agents_are_parsed_but_not_offered() {
+  fn binary_agents_are_offered_where_they_ship_a_build() {
     let registry = Registry::embedded();
-    let binary_only: Vec<&RegistryAgent> = registry
-      .agents()
-      .iter()
-      .filter(|a| matches!(a.distribution, Distribution::Binary { .. }))
-      .collect();
-    assert!(!binary_only.is_empty(), "the snapshot has binary agents");
-    for agent in binary_only {
-      assert!(!agent.is_runnable());
-      assert!(agent.command().is_none());
-      assert!(!registry.runnable().contains(&agent));
+    for id in ["opencode", "cursor", "junie", "goose", "gitlab-duo"] {
+      let agent = registry.get(&AgentId::new(id)).expect(id);
+      let target = agent
+        .binary_target_for(&["darwin-aarch64"])
+        .unwrap_or_else(|| panic!("{id} ships a darwin-aarch64 build"));
+      assert!(target.command_path().is_some(), "{id}: {}", target.cmd);
+      assert!(agent.command().is_none(), "{id} has no package runner");
+    }
+
+    let opencode = registry.get(&AgentId::new("opencode")).expect("opencode");
+    assert_eq!(
+      opencode
+        .binary_target_for(&["darwin-aarch64"])
+        .map(|target| target.args.clone()),
+      Some(vec!["acp".to_string()])
+    );
+    assert!(opencode.binary_target_for(&["freebsd-x86_64"]).is_none());
+    assert!(opencode.binary_target_for(&[]).is_none());
+  }
+
+  #[test]
+  fn a_package_runner_wins_over_a_binary() {
+    let registry = Registry::embedded();
+    let claude = registry
+      .get(&AgentId::new("claude-acp"))
+      .expect("claude-acp");
+    assert!(matches!(claude.distribution, Distribution::Command { .. }));
+    assert!(claude.binary_target().is_none());
+  }
+
+  #[test]
+  fn musl_hosts_prefer_musl_builds_but_fall_back_to_glibc() {
+    assert_eq!(
+      model::platform_keys("linux", "x86_64", true),
+      ["linux-x86_64-musl", "linux-x86_64"]
+    );
+    assert_eq!(
+      model::platform_keys("linux", "x86_64", false),
+      ["linux-x86_64"]
+    );
+    assert_eq!(
+      model::platform_keys("macos", "aarch64", true),
+      ["darwin-aarch64"]
+    );
+    assert!(model::platform_keys("freebsd", "x86_64", false).is_empty());
+
+    let json = r#"{"agents":[{"id":"a","name":"A","distribution":{"binary":{
+      "linux-x86_64": {"archive":"https://example.com/glibc.tar.gz","cmd":"./a"},
+      "linux-x86_64-musl": {"archive":"https://example.com/musl.tar.gz","cmd":"./a"}
+    }}}]}"#;
+    let agents = parse_registry(json).expect("valid");
+    let pick = |keys: &[&str]| {
+      agents[0]
+        .binary_target_for(keys)
+        .map(|target| target.archive.clone())
+    };
+    assert_eq!(
+      pick(model::platform_keys("linux", "x86_64", true)).as_deref(),
+      Some("https://example.com/musl.tar.gz")
+    );
+    assert_eq!(
+      pick(model::platform_keys("linux", "x86_64", false)).as_deref(),
+      Some("https://example.com/glibc.tar.gz")
+    );
+  }
+
+  #[test]
+  fn targets_we_cannot_install_are_not_offered() {
+    let target = |archive: &str, cmd: &str| BinaryTarget {
+      triple: "darwin-aarch64".to_string(),
+      archive: archive.to_string(),
+      cmd: cmd.to_string(),
+      args: Vec::new(),
+      env: Vec::new(),
+      sha256: None,
+    };
+    let kind = |archive: &str| target(archive, "./a").asset_kind();
+    assert_eq!(kind("https://x.dev/a.zip"), Some(AssetKind::Zip));
+    assert_eq!(kind("https://x.dev/a.TAR.GZ"), Some(AssetKind::TarGz));
+    assert_eq!(kind("https://x.dev/a.tgz?sig=1"), Some(AssetKind::TarGz));
+    assert_eq!(kind("https://x.dev/a.tar.bz2"), Some(AssetKind::TarBz2));
+    assert_eq!(kind("https://x.dev/duo-darwin-arm64"), Some(AssetKind::Raw));
+    for unsupported in [
+      "https://x.dev/a.dmg",
+      "https://x.dev/a.pkg",
+      "https://x.dev/a.tar.xz",
+      "http://x.dev/a.zip",
+      "not a url",
+    ] {
+      assert_eq!(kind(unsupported), None, "{unsupported}");
+    }
+
+    let command = |cmd: &str| target("https://x.dev/a.zip", cmd).command_path();
+    assert_eq!(command("./bin/agent"), Some(PathBuf::from("bin/agent")));
+    assert_eq!(command(".\\agent.exe"), Some(PathBuf::from("agent.exe")));
+    for invalid in [
+      "agent",
+      "/usr/bin/agent",
+      "./../agent",
+      "./bin/../../agent",
+      "./",
+      "node",
+    ] {
+      assert_eq!(command(invalid), None, "{invalid}");
     }
   }
 

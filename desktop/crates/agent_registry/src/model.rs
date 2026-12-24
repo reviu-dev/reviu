@@ -26,7 +26,7 @@ impl From<&str> for AgentId {
   }
 }
 
-/// How an agent is launched. `Binary` entries are parsed but not yet runnable.
+/// How an agent is launched.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Distribution {
   /// Run through a package runner: `npx -y <package> <args>` or `uvx <package>`.
@@ -36,7 +36,7 @@ pub enum Distribution {
     args: Vec<String>,
     env: Vec<(String, String)>,
   },
-  /// Per-target archives to download, verify and extract.
+  /// Per-target archives to download, verify and extract (see `install`).
   Binary { targets: Vec<BinaryTarget> },
 }
 
@@ -71,9 +71,116 @@ pub struct BinaryTarget {
   pub cmd: String,
   pub args: Vec<String>,
   pub env: Vec<(String, String)>,
-  /// Not every entry publishes a digest; installing one without it is a
-  /// decision for whoever wires up binary distribution.
+  /// Not every entry publishes a digest: the installer then looks for the one
+  /// GitHub keeps for release assets, and installs unverified without it.
   pub sha256: Option<String>,
+}
+
+/// What a target's download is, judged from its URL.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AssetKind {
+  Zip,
+  TarGz,
+  TarBz2,
+  /// The executable itself.
+  Raw,
+}
+
+impl BinaryTarget {
+  /// `None` for installers and archive formats we cannot unpack: saving one
+  /// as a raw binary would leave a broken install.
+  pub fn asset_kind(&self) -> Option<AssetKind> {
+    const UNSUPPORTED_SUFFIXES: &[&str] = &[
+      ".dmg",
+      ".pkg",
+      ".deb",
+      ".rpm",
+      ".msi",
+      ".appimage",
+      ".tar.xz",
+      ".txz",
+      ".tar",
+      ".gz",
+      ".bz2",
+      ".xz",
+      ".7z",
+    ];
+    let url = reqwest::Url::parse(&self.archive).ok()?;
+    if url.scheme() != "https" {
+      return None;
+    }
+    let path = url.path().to_ascii_lowercase();
+    if path.ends_with(".zip") {
+      Some(AssetKind::Zip)
+    } else if path.ends_with(".tar.gz") || path.ends_with(".tgz") {
+      Some(AssetKind::TarGz)
+    } else if path.ends_with(".tar.bz2") || path.ends_with(".tbz2") {
+      Some(AssetKind::TarBz2)
+    } else if UNSUPPORTED_SUFFIXES
+      .iter()
+      .any(|suffix| path.ends_with(suffix))
+    {
+      None
+    } else {
+      Some(AssetKind::Raw)
+    }
+  }
+
+  /// `cmd` inside the install directory. The registry writes it as `./path`;
+  /// anything that could leave the directory is refused.
+  pub fn command_path(&self) -> Option<std::path::PathBuf> {
+    let relative = self
+      .cmd
+      .strip_prefix("./")
+      .or_else(|| self.cmd.strip_prefix(".\\"))?;
+    let path = std::path::Path::new(relative);
+    let mut components = path.components().peekable();
+    components.peek()?;
+    components
+      .all(|component| matches!(component, std::path::Component::Normal(_)))
+      .then(|| path.to_path_buf())
+  }
+
+  fn is_installable(&self) -> bool {
+    self.asset_kind().is_some() && self.command_path().is_some()
+  }
+}
+
+/// Registry target keys for this machine, best first.
+pub fn current_platform_keys() -> &'static [&'static str] {
+  static KEYS: std::sync::OnceLock<&'static [&'static str]> = std::sync::OnceLock::new();
+  KEYS.get_or_init(|| {
+    platform_keys(
+      std::env::consts::OS,
+      std::env::consts::ARCH,
+      host_uses_musl(),
+    )
+  })
+}
+
+pub(crate) fn platform_keys(os: &str, arch: &str, musl: bool) -> &'static [&'static str] {
+  match (os, arch, musl) {
+    ("macos", "aarch64", _) => &["darwin-aarch64"],
+    ("macos", "x86_64", _) => &["darwin-x86_64"],
+    ("windows", "aarch64", _) => &["windows-aarch64"],
+    ("windows", "x86_64", _) => &["windows-x86_64"],
+    ("linux", "aarch64", false) => &["linux-aarch64"],
+    ("linux", "x86_64", false) => &["linux-x86_64"],
+    // Not every agent publishes a musl build, and the glibc one may still run
+    // through a compatibility layer, so it stays as a fallback.
+    ("linux", "aarch64", true) => &["linux-aarch64-musl", "linux-aarch64"],
+    ("linux", "x86_64", true) => &["linux-x86_64-musl", "linux-x86_64"],
+    _ => &[],
+  }
+}
+
+fn host_uses_musl() -> bool {
+  cfg!(target_os = "linux")
+    && std::fs::read_dir("/lib").is_ok_and(|entries| {
+      entries
+        .filter_map(Result::ok)
+        .any(|entry| entry.file_name().to_string_lossy().starts_with("ld-musl-"))
+    })
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -89,10 +196,27 @@ pub struct RegistryAgent {
 }
 
 impl RegistryAgent {
-  /// Whether Reviu can launch this agent today (binary distribution is not
-  /// wired up yet, so those entries stay out of the picker).
+  /// Whether Reviu can launch this agent on this machine.
   pub fn is_runnable(&self) -> bool {
-    matches!(self.distribution, Distribution::Command { .. })
+    match &self.distribution {
+      Distribution::Command { .. } => true,
+      Distribution::Binary { .. } => self.binary_target().is_some(),
+    }
+  }
+
+  /// The download for this machine, when the agent ships one Reviu can install.
+  pub fn binary_target(&self) -> Option<&BinaryTarget> {
+    self.binary_target_for(current_platform_keys())
+  }
+
+  pub(crate) fn binary_target_for(&self, platform_keys: &[&str]) -> Option<&BinaryTarget> {
+    let Distribution::Binary { targets } = &self.distribution else {
+      return None;
+    };
+    platform_keys
+      .iter()
+      .find_map(|key| targets.iter().find(|target| target.triple == *key))
+      .filter(|target| target.is_installable())
   }
 
   pub fn display_name(&self) -> &str {
@@ -106,7 +230,8 @@ impl RegistryAgent {
     }
   }
 
-  /// The program and args to spawn, for a runnable agent.
+  /// The program and args to spawn, for an agent run through a package
+  /// runner. Binary agents resolve theirs once installed.
   pub fn command(&self) -> Option<(String, Vec<String>)> {
     let Distribution::Command {
       runner,
@@ -133,6 +258,12 @@ impl RegistryAgent {
   }
 
   pub fn install_hint(&self) -> String {
+    if matches!(self.distribution, Distribution::Binary { .. }) {
+      return format!(
+        "Reviu downloads it on first launch. See {}.",
+        self.homepage()
+      );
+    }
     match self.required_cli() {
       Some(cli) => format!(
         "Requires Node.js and the `{cli}` CLI on PATH. See {}.",
@@ -158,7 +289,9 @@ impl RegistryAgent {
   pub fn env(&self) -> &[(String, String)] {
     match &self.distribution {
       Distribution::Command { env, .. } => env,
-      Distribution::Binary { .. } => &[],
+      Distribution::Binary { .. } => self
+        .binary_target()
+        .map_or(&[], |target| target.env.as_slice()),
     }
   }
 }

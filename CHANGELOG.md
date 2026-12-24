@@ -2,6 +2,12 @@
 
 All notable changes to Reviu are documented here.
 
+## 1.8.0
+
+### OpenCode, Cursor, Goose and More Agents
+
+Agents that ship as a standalone download instead of an npm or Python package are now available: OpenCode, Cursor, Amp, Goose, Junie, Kiro, Kimi, Devin, Mistral Vibe, GitLab Duo and others from the ACP registry. Enable them in Settings. The first time you start one, Reviu downloads it for your platform, checks it against the published checksum, and keeps it for offline use; it updates itself when the registry ships a new version.
+
 ## 1.7.3
 
 ### Up-to-Date Agent List Offline

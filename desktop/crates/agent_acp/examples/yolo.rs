@@ -1,6 +1,6 @@
 use agent_acp::{AgentEvent, AgentSession, BackendConfig};
-use agent_registry::{AgentId, Registry};
-use anyhow::Result;
+use agent_registry::{AgentId, BinaryInstall, Registry};
+use anyhow::{Context as _, Result};
 use std::path::PathBuf;
 
 fn main() -> Result<()> {
@@ -19,10 +19,33 @@ fn main() -> Result<()> {
         known.join(", ")
       );
     };
-    let (command, command_args) = agent.command().expect("a runnable agent has a command");
-    let backend = BackendConfig::new(agent.name.clone(), command, command_args)
-      .env(agent.env().to_vec())
-      .cli_executable(agent.required_cli());
+    let mut _installed = None;
+    let backend = match agent.command() {
+      Some((command, command_args)) => {
+        BackendConfig::new(agent.name.clone(), command, command_args)
+          .env(agent.env().to_vec())
+          .cli_executable(agent.required_cli())
+      }
+      None => {
+        let install = BinaryInstall::for_agent(agent).context("no build for this platform")?;
+        let installed = match install.find_installed()? {
+          Some(installed) => installed,
+          None => {
+            eprintln!("[install] downloading {} {}", agent.id, agent.version);
+            install.install_blocking()?
+          }
+        };
+        eprintln!("[install] {}", installed.program.display());
+        let backend = BackendConfig::new(
+          agent.name.clone(),
+          installed.program.to_string_lossy(),
+          installed.args.clone(),
+        )
+        .env(installed.env.clone());
+        _installed = Some(installed);
+        backend
+      }
+    };
     eprintln!("[backend] {}", backend.label);
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     let mut session = AgentSession::spawn(backend, cwd, |fut| {
