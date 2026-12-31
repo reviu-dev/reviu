@@ -126,7 +126,7 @@ serde_json = "1.0.157"
 uuid = { version = "1.30.0", features = ["v4"] }
 thiserror = "2.0.27"
 which = "8.0.7"
-comrak = "1.4.0"
+comrak = "1.5.0"
 imara-diff = "0.2.0"
 # Default features route the transport through native-tls; reqwest is unified to one
 # copy, so that would pull OpenSSL into our HTTP clients too.
