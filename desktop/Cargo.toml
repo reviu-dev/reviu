@@ -117,7 +117,7 @@ reqwest = { version = "0.13.5", default-features = false, features = [
 ] }
 sha2 = "0.11.3"
 tar = "0.4.47"
-flate2 = "1.1.11"
+flate2 = "1.2.0"
 bzip2 = "0.6.1"
 zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2"] }
 base64 = "0.23.1"
