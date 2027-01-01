@@ -19,7 +19,7 @@
     "@lucide/astro": "^1.96.0",
     "@tailwindcss/vite": "^4.3.5",
     "astro": "^7.5.4",
-    "marked": "^18.4.4",
+    "marked": "^18.4.5",
     "sharp": "^0.35.6",
     "tailwindcss": "^4.3.5",
     "tw-animate-css": "^1.5.0"
